@@ -404,7 +404,7 @@ export default function Apply() {
               <h2>Удобнее по телефону?</h2>
               <p>Специалист примет заявку и ответит на вопросы.</p>
               <a href={site.phoneHref} className="btn btn--ghost btn--block">{site.phone}</a>
-              <p className="muted small">{site.hours.map((h) => `${h.days} ${h.time}`).join(' · ')}</p>
+              {site.hours.length > 0 && <p className="muted small">{site.hours.map((h) => `${h.days} ${h.time}`).join(' · ')}</p>}
             </div>
           )}
         </aside>

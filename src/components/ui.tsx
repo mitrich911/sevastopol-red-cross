@@ -147,3 +147,20 @@ export function Consent({ checked, onChange, error }: { checked: boolean; onChan
     </div>
   );
 }
+
+type Leader = { name: string; role: string; phone: string; phoneHref: string; photo: string };
+
+/** Карточка руководителя: фото, ФИО, должность, телефон. */
+export function LeaderCard({ leader }: { leader: Leader }) {
+  const src = (w: number, h: number) => `${import.meta.env.BASE_URL}img/${leader.photo}-${w}x${h}.webp`;
+  return (
+    <div className="leader-card">
+      <img src={src(240, 300)} srcSet={`${src(240, 300)} 240w, ${src(400, 500)} 400w`} sizes="120px" alt={`Фото: ${leader.name}`} loading="lazy" width={120} height={150} />
+      <div>
+        <h3>{leader.name}</h3>
+        <p className="leader-card__role">{leader.role}</p>
+        <a href={leader.phoneHref} className="leader-card__phone">{leader.phone}</a>
+      </div>
+    </div>
+  );
+}

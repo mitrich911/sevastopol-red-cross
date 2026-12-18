@@ -9,6 +9,7 @@ export default function Home() {
   usePageMeta('');
   const promised = repliesPromised(site);
   const steps = stepsFor(promised);
+  const chairman = site.contactsConfirmed ? site.leaders[0] : undefined;
   return (
     <>
       <section className="hero">
@@ -51,6 +52,32 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {chairman && (
+        <section className="section section--tight">
+          <div className="container leader-feature">
+            <img
+              className="leader-feature__photo"
+              src={img(chairman.photo, 400, 500)}
+              srcSet={`${img(chairman.photo, 240, 300)} 240w, ${img(chairman.photo, 400, 500)} 400w`}
+              sizes="(max-width: 900px) 240px, 280px"
+              alt={`Фото: ${chairman.name}`}
+              loading="lazy"
+              width={280}
+              height={350}
+            />
+            <div>
+              <span className="eyebrow">Руководство</span>
+              <h2 className="leader-feature__name">{chairman.name}</h2>
+              <p className="leader-feature__role">{chairman.role}</p>
+              <div className="leader-feature__actions">
+                <a href={chairman.phoneHref} className="btn btn--ghost"><Phone aria-hidden="true" /> {chairman.phone}</a>
+                <Link to="/about" className="link-arrow">Подробнее о нас <ArrowRight aria-hidden="true" /></Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <div className="container about-short">

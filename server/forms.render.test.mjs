@@ -211,15 +211,17 @@ const refusals = {
   'сбой сети': async () => { throw new TypeError('Failed to fetch'); },
 };
 
+const CONFIRMED_LINKS = ['tel:112', 'tel:103', 'tel:+79781160768', 'tel:+79787811538', 'mailto:titsev@mail.ru'];
+
 function assertNoDemoContacts() {
   const text = document.body.textContent;
   for (const demo of ['00-00-00', 'Примерная', 'redcross-sevastopol.example']) {
     assert.ok(!text.includes(demo), `демонстрационные данные «${demo}» показаны на странице`);
   }
-  // tel:112 в подвале — реальный экстренный номер; демонстрационными считаются только номера из site.ts.
+  // Разрешены экстренные номера и контакты, подтверждённые заказчиком (src/config/site.ts).
   const demoLinks = [...document.querySelectorAll('a[href^="tel:"], a[href^="mailto:"]')]
     .map((a) => a.getAttribute('href'))
-    .filter((h) => h !== 'tel:112' && h !== 'tel:103');
+    .filter((h) => !CONFIRMED_LINKS.includes(h));
   assert.deepEqual(demoLinks, [], 'нет ссылок tel:/mailto: на демонстрационные данные');
   assert.ok($('footer'), 'страница смонтирована внутри общего Layout');
   assert.ok($('header.header'), 'страница смонтирована внутри общего Layout');
@@ -325,16 +327,31 @@ for (const [page, f] of Object.entries(forms)) {
   });
 }
 
-test('Contacts: демонстрационные телефон, адрес, почта и карта не показываются, пока contactsConfirmed=false', async () => {
+test('Contacts: показаны подтверждённые контакты и руководство, демо-данных и пустых карточек нет', async () => {
   await session('Contacts', EP, async () => {
     assertNoDemoContacts();
-    assert.equal($('iframe'), null, 'карта с демонстрационными координатами скрыта');
-    assert.ok($('.contacts__pending'), 'поясняется, что контакты не подтверждены');
+    const text = document.body.textContent;
+    assert.equal($('iframe'), null, 'карта с непроверенными координатами скрыта');
+    assert.equal($('.contacts__pending'), null);
+    assert.ok(text.includes('ул. Павла Корчагина, д. 40'));
+    assert.ok(text.includes('titsev@mail.ru'));
+    assert.equal(document.querySelectorAll('.leader-card').length, 2);
+    assert.ok(!text.includes('Горячая линия'), 'горячей линии нет — карточка скрыта');
+    assert.ok(!text.includes('Часы работы'), 'часы не заданы — карточка скрыта');
+  });
+});
+
+test('Home: на главной есть блок председателя с фото', async () => {
+  await session('Home', EP, async () => {
+    const block = $('.leader-feature');
+    assert.ok(block, 'блок председателя на главной');
+    assert.ok(block.textContent.includes('Титов Сергей Викторович'));
+    assert.match(block.querySelector('img').getAttribute('src'), /leader-titov-400x500\.webp$/);
   });
 });
 
 for (const page of ['Home', 'Help', 'Privacy']) {
-  test(`${page}: общее окружение не показывает демонстрационные контакты, пока contactsConfirmed=false`, async () => {
+  test(`${page}: общее окружение не показывает демонстрационные контакты`, async () => {
     await session(page, EP, async () => {
       assertNoDemoContacts();
       assert.ok(!document.body.textContent.includes('Ул. Примерная'));
@@ -342,17 +359,17 @@ for (const page of ['Home', 'Help', 'Privacy']) {
   });
 }
 
-test('Layout: демонстрационные часы работы не показываются, пока contactsConfirmed=false', async () => {
+test('Layout: часы работы не заданы — в шапке их нет, телефон и адрес есть', async () => {
   await session('Apply', EP, async () => {
-    assert.equal($('.topbar__item'), null);
-    assert.equal($('.header__phone'), null);
+    assert.ok($('.header__phone'), 'телефон в шапке');
+    assert.equal(document.querySelectorAll('.topbar__item').length, 1, 'в верхней полосе только адрес');
     assert.ok(!document.body.textContent.includes('09:00–18:00'));
   });
 });
 
-test('Apply: блок «Удобнее по телефону?» не показывается с демонстрационным номером', async () => {
+test('Apply: блок «Удобнее по телефону?» показывает подтверждённый номер', async () => {
   await session('Apply', EP, async () => {
-    assert.ok(!document.body.textContent.includes('Удобнее по телефону'));
+    assert.ok(document.body.textContent.includes('Удобнее по телефону'));
     assertNoDemoContacts();
   });
 });

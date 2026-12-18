@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Phone, Mail, MapPin, Clock, Send, Loader2, PhoneCall } from 'lucide-react';
-import { Consent, Field, PageHero, SuccessCard, usePageMeta } from '../components/ui';
+import { Consent, Field, LeaderCard, PageHero, SuccessCard, usePageMeta } from '../components/ui';
 import { site } from '../config/site';
 import { mapVisible } from '../lib/availability';
 import { DeliveryError, makeNumber, formatPhone, isEmailValid, isPhoneValid, submitForm } from '../lib/submit';
@@ -61,10 +61,12 @@ export default function Contacts() {
                   <span className="icon-badge"><Phone aria-hidden="true" /></span>
                   <span><small>Телефон</small><strong>{site.phone}</strong></span>
                 </a>
-                <a className="contact-card" href={site.hotlineHref}>
-                  <span className="icon-badge"><PhoneCall aria-hidden="true" /></span>
-                  <span><small>Горячая линия (бесплатно)</small><strong>{site.hotline}</strong></span>
-                </a>
+                {site.hotline && (
+                  <a className="contact-card" href={site.hotlineHref}>
+                    <span className="icon-badge"><PhoneCall aria-hidden="true" /></span>
+                    <span><small>Горячая линия (бесплатно)</small><strong>{site.hotline}</strong></span>
+                  </a>
+                )}
                 <a className="contact-card" href={`mailto:${site.email}`}>
                   <span className="icon-badge"><Mail aria-hidden="true" /></span>
                   <span><small>Электронная почта</small><strong className="break">{site.email}</strong></span>
@@ -73,13 +75,17 @@ export default function Contacts() {
                   <span className="icon-badge"><MapPin aria-hidden="true" /></span>
                   <span><small>Адрес</small><strong>{site.address}</strong></span>
                 </div>
-                <div className="contact-card contact-card--hours">
-                  <span className="icon-badge"><Clock aria-hidden="true" /></span>
-                  <span>
-                    <small>Часы работы</small>
-                    {site.hours.map((h) => <span key={h.days} className="hours-row"><b>{h.days}</b> {h.time}</span>)}
-                  </span>
-                </div>
+                {site.hours.length > 0 && (
+                  <div className="contact-card contact-card--hours">
+                    <span className="icon-badge"><Clock aria-hidden="true" /></span>
+                    <span>
+                      <small>Часы работы</small>
+                      {site.hours.map((h) => <span key={h.days} className="hours-row"><b>{h.days}</b> {h.time}</span>)}
+                    </span>
+                  </div>
+                )}
+                <h2 className="contacts__subtitle">Руководство</h2>
+                {site.leaders.map((l) => <LeaderCard key={l.name} leader={l} />)}
               </>
             ) : (
               <p className="contact-card contacts__pending" role="note">

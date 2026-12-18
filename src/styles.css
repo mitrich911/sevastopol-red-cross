@@ -538,3 +538,21 @@ html[data-size='large'] .burger, html[data-size='xlarge'] .burger { display: gri
 .page-hero:not(.page-hero--photo)::before { right: 0; top: 0; width: min(34vw, 380px); height: 100%; }
 .banner::before { right: 0; top: 0; width: 38%; height: 100%; opacity: .35; mix-blend-mode: multiply; }
 @media (max-width: 899px) { .hero::before { width: 60vw; height: 34%; opacity: .6; } .page-hero:not(.page-hero--photo)::before { width: 30vw; opacity: .5; } }
+
+/* Руководство */
+.leader-feature { display: grid; gap: 28px; align-items: center; justify-items: start; }
+.leader-feature__photo { width: 240px; aspect-ratio: 4 / 5; height: auto; object-fit: cover; border-radius: var(--radius); background: var(--gray-2); border-bottom: 5px solid var(--red); }
+.leader-feature__name { margin: 6px 0 8px; }
+.leader-feature__role { color: var(--muted); font-size: 1.05rem; max-width: 40ch; margin: 0 0 20px; }
+.leader-feature__actions { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; }
+@media (min-width: 900px) { .leader-feature { grid-template-columns: 280px 1fr; gap: 56px; } .leader-feature__photo { width: 280px; } }
+
+.leader-cards { display: grid; gap: 20px; }
+@media (min-width: 900px) { .leader-cards { grid-template-columns: 1fr 1fr; } }
+.leader-card { display: flex; gap: 20px; align-items: center; background: #fff; border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); border-left: 5px solid var(--red); }
+.leader-card img { width: 120px; height: 150px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0; background: var(--gray-2); }
+.leader-card h3 { margin: 0 0 6px; font-size: 1.1rem; }
+.leader-card__role { color: var(--muted); font-size: .92rem; margin: 0 0 10px; }
+.leader-card__phone { font-weight: 600; white-space: nowrap; }
+@media (max-width: 420px) { .leader-card { flex-direction: column; align-items: flex-start; } }
+.contacts__subtitle { font-size: 1.25rem; margin: 12px 0 0; }

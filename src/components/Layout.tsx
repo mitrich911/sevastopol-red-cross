@@ -126,7 +126,7 @@ export default function Layout() {
           {site.contactsConfirmed && (
             <>
               <span className="topbar__item"><MapPin aria-hidden="true" /> {site.address}</span>
-              <span className="topbar__item"><Clock aria-hidden="true" /> {site.hours[0].days} {site.hours[0].time}</span>
+              {site.hours.length > 0 && <span className="topbar__item"><Clock aria-hidden="true" /> {site.hours[0].days} {site.hours[0].time}</span>}
             </>
           )}
           {a11y}

@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { Heart, Scale, Shield, Handshake, Globe, Users, CircleDot, GraduationCap, ClipboardCheck, MessageSquareHeart, UserCheck } from 'lucide-react';
 import { img, photos } from '../data/content';
-import { PageHero, SectionHead, usePageMeta } from '../components/ui';
+import { LeaderCard, PageHero, SectionHead, usePageMeta } from '../components/ui';
+import { site } from '../config/site';
 
 const principles = [
   { icon: Heart, title: 'Гуманность', text: 'Стремимся облегчить страдания человека, защитить его жизнь, здоровье и достоинство.' },
@@ -43,6 +44,17 @@ export default function About() {
           <img className="rounded-img" src={img(photos.elderly, 800, 600)} srcSet={`${img(photos.elderly, 480, 360)} 480w, ${img(photos.elderly, 800, 600)} 800w`} sizes="(max-width: 900px) 100vw, 50vw" alt="Пожилой мужчина с улыбкой" loading="lazy" />
         </div>
       </section>
+
+      {site.contactsConfirmed && (
+        <section className="section section--tight">
+          <div className="container">
+            <SectionHead eyebrow="Руководство" title="Кто руководит отделением и службой" />
+            <div className="leader-cards">
+              {site.leaders.map((l) => <LeaderCard key={l.name} leader={l} />)}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="section section--gray">
         <div className="container">
