@@ -51,12 +51,62 @@ const MAX_SIZE = 10 * 1024 * 1024;
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Браузер сравнивает заголовок с Origin побуквенно, а Origin не содержит путь и завершающий слеш,
+// поэтому «https://site.example/» приводим к «https://site.example». Не задано — '*' (как раньше);
+// некорректное значение не превращаем в '*': заголовок не отдаётся, кросс-доменные запросы блокируются.
+function allowedOrigin(value) {
+  if (value == null || value === '') return '*';
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (raw === '*') return '*';
+  if (!raw) return null; // строка из одних пробелов — это заданная, но пустая настройка, не «любой источник»
+  // Допускается только чистый origin (схема, хост, порт) и не более одного завершающего слеша;
+  // путь, параметры, фрагмент и учётные данные — ошибка настройки, их молча не отбрасываем.
+  const candidate = raw.endsWith('/') ? raw.slice(0, -1) : raw;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin.toLowerCase() === candidate.toLowerCase() ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 function cors(env) {
+  const origin = allowedOrigin(env.ALLOWED_ORIGIN);
   return {
-    'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
+    ...(origin && { 'Access-Control-Allow-Origin': origin }),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
   };
+}
+
+// Обращение должно содержать хотя бы одно заполненное поле (кроме согласия), иначе слать нечего.
+const isScalar = (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+const isFilled = (v) => isScalar(v) && String(v).trim() !== '';
+
+// Допустимы только скаляры и массивы скаляров (null — «не заполнено»); вложенные объекты — ошибка.
+function validData(value) {
+  return value == null || isScalar(value) || (Array.isArray(value) && value.every((v) => v == null || isScalar(v)));
+}
+
+function hasContent(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  const entries = Object.entries(data);
+  if (!entries.every(([, value]) => validData(value))) return false;
+  return entries.some(([key, value]) => key !== 'consent' && (Array.isArray(value) ? value.some(isFilled) : isFilled(value)));
+}
+
+function validPayload(payload) {
+  return (
+    !!payload &&
+    typeof payload === 'object' &&
+    typeof payload.kind === 'string' &&
+    Object.hasOwn(TITLES, payload.kind) &&
+    typeof payload.number === 'string' &&
+    payload.number.trim() !== '' &&
+    hasContent(payload.data)
+  );
 }
 
 function format(payload) {
@@ -67,14 +117,17 @@ function format(payload) {
     if (key === 'forWhom') v = value === 'relative' ? 'родственник / представитель' : 'сам получатель';
     lines.push(`<b>${esc(LABELS[key] || key)}:</b> ${esc(v)}`);
   }
-  return lines.join('\n').slice(0, 4000);
+  return lines.join('\n');
 }
 
 /* ---------- Telegram ---------- */
 
 async function tg(env, method, body) {
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', body });
-  if (!res.ok) throw new Error(`Telegram ${method}: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`Telegram ${method}: HTTP ${res.status}`);
+  let reply;
+  try { reply = await res.json(); } catch { throw new Error(`Telegram ${method}: некорректный ответ`); }
+  if (!reply || reply.ok !== true) throw new Error(`Telegram ${method}: доставка не подтверждена`);
 }
 
 async function sendTelegram(env, text, number, files) {
@@ -131,11 +184,16 @@ async function maxSend(env, message) {
   // Файл обрабатывается на стороне MAX не мгновенно — повторяем с увеличением паузы.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await maxApi(env, `/messages?${maxRecipient(env)}`, {
+      const reply = await maxApi(env, `/messages?${maxRecipient(env)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(message),
       });
+      // MAX возвращает отправленное сообщение с непустым message.body.mid.
+      if (typeof reply?.message?.body?.mid !== 'string' || !reply.message.body.mid.trim()) {
+        throw new Error('MAX: отправка сообщения не подтверждена');
+      }
+      return reply;
     } catch (e) {
       if (!e.notReady || attempt >= 4) throw e;
       await sleep(1000 * 2 ** attempt);
@@ -174,14 +232,24 @@ export default {
 
     try {
       const form = await request.formData();
-      const payload = JSON.parse(form.get('payload') || '{}');
-      if (!TITLES[payload.kind] || !payload.number) return new Response('Bad request', { status: 400, headers });
+      let payload;
+      try {
+        payload = JSON.parse(form.get('payload') || '{}');
+      } catch {
+        return new Response('Bad request', { status: 400, headers });
+      }
+      if (!validPayload(payload)) {
+        return new Response('Bad request', { status: 400, headers });
+      }
 
-      const files = form
-        .getAll('files')
-        .filter((f) => typeof f === 'object' && f.size <= MAX_SIZE)
-        .slice(0, MAX_FILES);
+      const files = form.getAll('files');
+      // Не подтверждаем заявку, если хотя бы одно вложение нельзя принять.
+      if (files.length > MAX_FILES || files.some((f) => typeof f !== 'object' || f === null || typeof f.size !== 'number' || f.size > MAX_SIZE)) {
+        return Response.json({ ok: false, error: 'invalid_files' }, { status: 400, headers });
+      }
       const text = format(payload);
+      // Никогда не подтверждаем обрезанное сообщение с потерянными полями.
+      if (text.length > 4000) return Response.json({ ok: false, error: 'message_too_long' }, { status: 413, headers });
 
       const results = await Promise.allSettled(targets.map(([, send]) => send(env, text, payload.number, files)));
       const delivered = targets.filter((_, i) => results[i].status === 'fulfilled').map(([name]) => name);

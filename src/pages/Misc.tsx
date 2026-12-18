@@ -35,7 +35,8 @@ export function Privacy() {
           <h2>6. Ваши права</h2>
           <p>
             Вы вправе запросить сведения об обработке своих данных, потребовать их уточнения или удаления,
-            а также отозвать согласие, направив обращение на <a href={`mailto:${site.email}`}>{site.email}</a>.
+            а также отозвать согласие, направив обращение
+            {site.contactsConfirmed ? <> на <a href={`mailto:${site.email}`}>{site.email}</a></> : <> через <Link to="/contacts">форму обратной связи</Link></>}.
           </p>
         </div>
       </section>

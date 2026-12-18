@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { volunteerDirections, img, photos } from '../data/content';
 import { Consent, Field, PageHero, SectionHead, SuccessCard, usePageMeta } from '../components/ui';
-import { formatPhone, isEmailValid, isFullName, isPhoneValid, submitForm } from '../lib/submit';
+import { DeliveryError, makeNumber, formatPhone, isEmailValid, isFullName, isPhoneValid, submitForm } from '../lib/submit';
 
 const conditions = [
   'Возраст от 18 лет (с 14 лет — с письменного согласия родителей, на отдельных направлениях)',
@@ -19,6 +19,8 @@ export default function Volunteers() {
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle');
+  const [requestNumber] = useState(() => makeNumber('volunteer'));
+  const [tooLong, setTooLong] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
   const set = (k: keyof typeof form, v: string | string[]) => setForm((f) => ({ ...f, [k]: v }));
@@ -44,12 +46,14 @@ export default function Volunteers() {
       document.querySelector<HTMLElement>('.has-error input, .has-error textarea')?.focus();
       return;
     }
+    setTooLong(false);
     setStatus('sending');
     try {
-      const r = await submitForm('volunteer', { ...form, consent });
+      const r = await submitForm('volunteer', { ...form, consent }, [], requestNumber);
       setResult(r.number);
       setStatus('idle');
-    } catch {
+    } catch (error) {
+      setTooLong(error instanceof DeliveryError && error.reason === 'too-long');
       setStatus('error');
     }
   };
@@ -145,7 +149,8 @@ export default function Volunteers() {
 
               <Consent checked={consent} onChange={setConsent} error={errors.consent} />
 
-              {status === 'error' && <p className="form-error" role="alert">Не удалось отправить анкету. Проверьте подключение к интернету и попробуйте ещё раз.</p>}
+              {status === 'error' && tooLong && <p className="form-error" role="alert">Текст заявки слишком длинный. Сократите текстовые поля и попробуйте снова; введённые данные сохранены.</p>}
+                {status === 'error' && !tooLong && <p className="form-error" role="alert">Анкета: доставка не подтверждена. Введённое сохранено; повторная отправка может создать дубликат.</p>}
               <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={status === 'sending'}>
                 {status === 'sending' ? <><Loader2 className="spin" aria-hidden="true" /> Отправляем…</> : <><Send aria-hidden="true" /> Отправить анкету</>}
               </button>

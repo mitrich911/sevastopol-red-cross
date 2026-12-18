@@ -5,6 +5,8 @@ import {
   ListChecks, FileText, PenLine, PlayCircle, Car, Laptop, Megaphone, Package,
 } from 'lucide-react';
 
+import { faqOverrides, unconfirmedStepText, type Readiness } from '../lib/availability';
+
 // Фото хранятся на самом сайте (public/img), чтобы не зависеть от внешних сервисов.
 export const img = (name: string, w: number, h: number) => `${import.meta.env.BASE_URL}img/${name}-${w}x${h}.webp`;
 
@@ -138,6 +140,10 @@ export const steps: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: PlayCircle, title: 'Начало обслуживания', text: 'Закреплённый сотрудник начинает работу, куратор следит за качеством и остаётся на связи.' },
 ];
 
+/** Шаги с учётом того, можно ли обещать связь со стороны службы (см. lib/availability). */
+export const stepsFor = (promised: boolean) =>
+  steps.map((s) => (!promised && unconfirmedStepText[s.title] ? { ...s, text: unconfirmedStepText[s.title] } : s));
+
 export const documents: { title: string; note: string; optional?: boolean }[] = [
   { title: 'Заявление', note: 'Заполняется при личном обращении, форму выдаст специалист.' },
   { title: 'Паспорт', note: 'Получателя помощи, а также заявителя, если обращается родственник или представитель.' },
@@ -166,6 +172,11 @@ export const faq: { q: string; a: string }[] = [
   { q: 'Как часто будет приходить сотрудник?', a: 'Это зависит от потребностей: от нескольких раз в неделю до ежедневных визитов. График согласовывается с вами и может меняться.' },
   { q: 'Что делать в экстренной ситуации?', a: 'Наша служба не оказывает экстренную медицинскую помощь. При угрозе жизни звоните 112 или 103.' },
 ];
+
+export const faqFor = (r: Readiness) => {
+  const overrides = faqOverrides(r);
+  return faq.map((f) => (overrides[f.q] ? { ...f, a: overrides[f.q] } : f));
+};
 
 export const photos = {
   hero: 'hero',

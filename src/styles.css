@@ -175,6 +175,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .drawer__link.active { color: var(--red); }
 .drawer .a11y { margin-top: 8px; font-size: .9rem; color: var(--muted); }
 .header { z-index: 70; }
+.drawer.is-open { z-index: 80; }
+.drawer__close { position: absolute; top: 12px; right: 16px; width: 48px; height: 48px; border-radius: var(--radius); border: 1px solid var(--line); background: #fff; display: grid; place-items: center; cursor: pointer; color: var(--ink); }
 
 /* ===== Hero ===== */
 .hero { background: var(--gray); overflow: hidden; position: relative; }

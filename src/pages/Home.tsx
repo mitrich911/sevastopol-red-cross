@@ -1,11 +1,14 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Phone, CheckCircle2, HeartPulse } from 'lucide-react';
-import { advantages, services, steps, faq, img, photos } from '../data/content';
+import { advantages, services, stepsFor, faqFor, img, photos } from '../data/content';
 import { Accordion, SectionHead, usePageMeta } from '../components/ui';
 import { site } from '../config/site';
+import { repliesPromised, stepsLead } from '../lib/availability';
 
 export default function Home() {
   usePageMeta('');
+  const promised = repliesPromised(site);
+  const steps = stepsFor(promised);
   return (
     <>
       <section className="hero">
@@ -23,13 +26,15 @@ export default function Home() {
               </Link>
               <Link to="/services" className="btn btn--ghost btn--lg">Наши услуги</Link>
             </div>
-            <a href={site.phoneHref} className="hero__phone">
-              <span className="hero__phone-icon"><Phone aria-hidden="true" /></span>
-              <span>
-                <small>Консультация по телефону</small>
-                <strong>{site.phone}</strong>
-              </span>
-            </a>
+            {site.contactsConfirmed && (
+              <a href={site.phoneHref} className="hero__phone">
+                <span className="hero__phone-icon"><Phone aria-hidden="true" /></span>
+                <span>
+                  <small>Консультация по телефону</small>
+                  <strong>{site.phone}</strong>
+                </span>
+              </a>
+            )}
           </div>
           <div className="hero__media">
             <img
@@ -108,7 +113,7 @@ export default function Home() {
 
       <section className="section section--gray">
         <div className="container">
-          <SectionHead eyebrow="Как получить помощь" title="Семь простых шагов" lead="От заявки до начала обслуживания мы сопровождаем вас на каждом этапе." center />
+          <SectionHead eyebrow="Как получить помощь" title="Семь простых шагов" lead={stepsLead(promised)} center />
           <ol className="steps-mini">
             {steps.map((s, i) => (
               <li key={s.title}>
@@ -128,10 +133,15 @@ export default function Home() {
         <div className="container split">
           <div>
             <SectionHead eyebrow="Вопросы и ответы" title="Частые вопросы" />
-            <p>Не нашли ответ? Позвоните нам или напишите — мы всё объясним.</p>
-            <a href={site.phoneHref} className="btn btn--ghost"><Phone aria-hidden="true" /> {site.phone}</a>
+            {site.contactsConfirmed && (
+              <>
+                <p>Не нашли ответ? Позвоните нам или напишите — мы всё объясним.</p>
+                <a href={site.phoneHref} className="btn btn--ghost"><Phone aria-hidden="true" /> {site.phone}</a>
+              </>
+
+            )}
           </div>
-          <Accordion items={faq.slice(0, 5)} />
+          <Accordion items={faqFor(site).slice(0, 5)} />
         </div>
       </section>
 

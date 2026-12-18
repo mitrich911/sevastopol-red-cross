@@ -1,8 +1,9 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Menu, X, Phone, Mail, MapPin, Clock, Eye, ArrowUp } from 'lucide-react';
 import { Logo } from './ui';
 import { site } from '../config/site';
+import { FOCUSABLE, focusFirstAvailable, handleTrapKey } from '../lib/focusTrap';
 
 const nav = [
   { to: '/services', label: 'Услуги' },
@@ -38,6 +39,11 @@ export default function Layout() {
   const [contrast, setContrast] = useState(() => readPref<string>('src-contrast', 'off') === 'on');
   const [showTop, setShowTop] = useState(false);
   const { pathname } = useLocation();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  const logoRef = useRef<HTMLAnchorElement>(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     setOpen(false);
@@ -56,9 +62,28 @@ export default function Layout() {
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : '';
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab' || !open || !panelRef.current) return;
+      const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      handleTrapKey(e, items, document.activeElement);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      closeRef.current?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      // The burger can be display:none (>=1300px with normal text size): fall back to the logo link.
+      focusFirstAvailable([burgerRef.current, logoRef.current], (el) => el.getClientRects().length > 0);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -98,14 +123,18 @@ export default function Layout() {
       <a className="skip-link" href="#main">Перейти к содержанию</a>
       <div className="topbar">
         <div className="container topbar__inner">
-          <span className="topbar__item"><MapPin aria-hidden="true" /> {site.address}</span>
-          <span className="topbar__item"><Clock aria-hidden="true" /> {site.hours[0].days} {site.hours[0].time}</span>
+          {site.contactsConfirmed && (
+            <>
+              <span className="topbar__item"><MapPin aria-hidden="true" /> {site.address}</span>
+              <span className="topbar__item"><Clock aria-hidden="true" /> {site.hours[0].days} {site.hours[0].time}</span>
+            </>
+          )}
           {a11y}
         </div>
       </div>
       <header className="header">
         <div className="container header__inner">
-          <Link to="/" className="header__logo" aria-label="Главная страница">
+          <Link to="/" ref={logoRef} className="header__logo" aria-label="Главная страница">
             <Logo />
           </Link>
           <nav className="nav" aria-label="Основное меню">
@@ -114,13 +143,16 @@ export default function Layout() {
             ))}
           </nav>
           <div className="header__actions">
-            <a className="header__phone" href={site.phoneHref}>
-              <Phone aria-hidden="true" />
-              <span>{site.phone}</span>
-            </a>
+            {site.contactsConfirmed && (
+              <a className="header__phone" href={site.phoneHref}>
+                <Phone aria-hidden="true" />
+                <span>{site.phone}</span>
+              </a>
+            )}
             <Link to="/apply" className="btn btn--primary btn--sm header__cta">Оставить заявку</Link>
             <button
               type="button"
+              ref={burgerRef}
               className="burger"
               aria-label={open ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={open}
@@ -135,7 +167,17 @@ export default function Layout() {
 
       <div className={`drawer${open ? ' is-open' : ''}`} id="mobile-menu" aria-hidden={!open}>
         <div className="drawer__backdrop" onClick={() => setOpen(false)} />
-        <div className="drawer__panel" role="dialog" aria-label="Меню">
+        <div className="drawer__panel" role="dialog" aria-modal="true" aria-label="Меню" ref={panelRef}>
+          <button
+            type="button"
+            ref={closeRef}
+            className="drawer__close"
+            aria-label="Закрыть меню"
+            tabIndex={open ? 0 : -1}
+            onClick={() => setOpen(false)}
+          >
+            <X aria-hidden="true" />
+          </button>
           <nav aria-label="Мобильное меню">
             <NavLink to="/" end className="drawer__link" tabIndex={open ? 0 : -1}>Главная</NavLink>
             {nav.map((n) => (
@@ -143,9 +185,11 @@ export default function Layout() {
             ))}
           </nav>
           <Link to="/apply" className="btn btn--primary btn--block" tabIndex={open ? 0 : -1}>Оставить заявку</Link>
-          <a href={site.phoneHref} className="btn btn--ghost btn--block" tabIndex={open ? 0 : -1}>
-            <Phone aria-hidden="true" /> {site.phone}
-          </a>
+          {site.contactsConfirmed && (
+            <a href={site.phoneHref} className="btn btn--ghost btn--block" tabIndex={open ? 0 : -1}>
+              <Phone aria-hidden="true" /> {site.phone}
+            </a>
+          )}
           {a11y}
         </div>
       </div>
@@ -172,14 +216,18 @@ export default function Layout() {
           </div>
           <div>
             <h2 className="footer__title">Контакты</h2>
-            <ul className="footer__list footer__contacts">
-              <li><Phone aria-hidden="true" /> <a href={site.phoneHref}>{site.phone}</a></li>
-              <li><Mail aria-hidden="true" /> <a href={`mailto:${site.email}`}>{site.email}</a></li>
-              <li><MapPin aria-hidden="true" /> {site.address}</li>
-              {site.hours.map((h) => (
-                <li key={h.days}><Clock aria-hidden="true" /> {h.days}: {h.time}</li>
-              ))}
-            </ul>
+            {site.contactsConfirmed ? (
+              <ul className="footer__list footer__contacts">
+                <li><Phone aria-hidden="true" /> <a href={site.phoneHref}>{site.phone}</a></li>
+                <li><Mail aria-hidden="true" /> <a href={`mailto:${site.email}`}>{site.email}</a></li>
+                <li><MapPin aria-hidden="true" /> {site.address}</li>
+                {site.hours.map((h) => (
+                  <li key={h.days}><Clock aria-hidden="true" /> {h.days}: {h.time}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Контактные данные уточняются. Задайте вопрос через <Link to="/contacts">форму обратной связи</Link>.</p>
+            )}
           </div>
           <div className="footer__cta">
             <h2 className="footer__title">Нужна помощь?</h2>

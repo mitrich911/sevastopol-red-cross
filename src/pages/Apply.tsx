@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Loader2, Paperclip, Pencil, Send, ShieldC
 import { services } from '../data/content';
 import { Consent, Field, SuccessCard, usePageMeta } from '../components/ui';
 import { contactMethods, site, type ContactMethod } from '../config/site';
-import { formatPhone, isEmailValid, isFullName, isPhoneValid, submitForm } from '../lib/submit';
+import { DeliveryError, makeNumber, formatPhone, isEmailValid, isFullName, isPhoneValid, submitForm } from '../lib/submit';
 
 const stepTitles = ['Получатель помощи', 'Необходимая помощь', 'Контакты', 'Документы', 'Проверка'];
 const urgencies = ['В плановом порядке', 'В ближайшие дни', 'Срочно'];
@@ -55,6 +55,8 @@ export default function Apply() {
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle');
+  const [requestNumber] = useState(() => makeNumber('application'));
+  const [tooLong, setTooLong] = useState(false);
   const [result, setResult] = useState<{ number: string } | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -97,12 +99,11 @@ export default function Apply() {
     }, 0);
   };
 
-  const next = () => validateStep(step) && goTo(step + 1);
+  const next = () => { if (step === 3 && fileError) return; if (validateStep(step)) goTo(step + 1); };
   const back = () => goTo(step - 1);
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
-    setFileError('');
     const incoming = Array.from(list);
     const ok: File[] = [];
     for (const f of incoming) {
@@ -125,7 +126,9 @@ export default function Apply() {
   const onSubmit = async (ev: FormEvent) => {
     ev.preventDefault();
     if (step < 4) return next();
+    if (fileError) { goTo(3); return; }
     if (!validateStep(4)) return;
+    setTooLong(false);
     setStatus('sending');
     try {
       const data = {
@@ -134,11 +137,12 @@ export default function Apply() {
         method: contactMethods.find((m) => m.value === form.method)?.label || form.method,
         consent,
       };
-      const r = await submitForm('application', data, files);
+      const r = await submitForm('application', data, files, requestNumber);
       setResult({ number: r.number });
       setStatus('idle');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
+    } catch (error) {
+      setTooLong(error instanceof DeliveryError && error.reason === 'too-long');
       setStatus('error');
     }
   };
@@ -156,7 +160,7 @@ export default function Apply() {
                   Спасибо, что обратились к нам. Специалист свяжется с вами
                   {form.method === 'email' ? ' по электронной почте' : ` по телефону ${form.phone}`} в течение одного рабочего дня.
                 </p>
-                <p>Сохраните номер обращения — он пригодится, если вы будете звонить нам. Если ситуация срочная, позвоните: <a href={site.phoneHref}>{site.phone}</a>.</p>
+                <p>Сохраните номер обращения — он пригодится, если вы будете звонить нам. Если ситуация срочная, звоните 112.</p>
               </>
             }
           >
@@ -329,7 +333,14 @@ export default function Apply() {
                   </label>
                   <small>JPG, PNG, PDF · до 10 МБ · не более {MAX_FILES} файлов</small>
                 </div>
-                {fileError && <p className="field__error" role="alert">{fileError}</p>}
+                {fileError && (
+                  <div className="field__error" role="alert">
+                    <p>{fileError} Часть выбранных файлов не добавлена. Проверьте список ниже.</p>
+                    <button type="button" className="btn btn--ghost" onClick={() => setFileError('')}>
+                      Понятно, продолжить с выбранными файлами
+                    </button>
+                  </div>
+                )}
                 {files.length > 0 && (
                   <ul className="file-list">
                     {files.map((f, i) => (
@@ -362,7 +373,8 @@ export default function Apply() {
                   ))}
                 </dl>
                 <Consent checked={consent} onChange={(v) => { setConsent(v); if (v) setErrors((e) => ({ ...e, consent: '' })); }} error={errors.consent} />
-                {status === 'error' && <p className="form-error" role="alert">Не удалось отправить заявку. Проверьте подключение к интернету и попробуйте ещё раз или позвоните нам по телефону {site.phone}.</p>}
+                {status === 'error' && tooLong && <p className="form-error" role="alert">Текст заявки слишком длинный. Сократите текстовые поля и попробуйте снова; введённые данные сохранены.</p>}
+                {status === 'error' && !tooLong && <p className="form-error" role="alert">Заявка: доставка не подтверждена. Введённые данные и приложенные файлы сохранены. Повторная отправка может создать дубликат; при угрозе жизни звоните 112.</p>}
               </div>
             )}
 
@@ -384,15 +396,17 @@ export default function Apply() {
         <aside className="apply__aside">
           <div className="info-card">
             <ShieldCheck aria-hidden="true" />
-            <h2>Ваши данные защищены</h2>
-            <p>Сведения используются только для связи с вами и организации помощи и не передаются третьим лицам.</p>
+            <h2>Как мы используем ваши данные</h2>
+            <p>Сведения используются для связи с вами и организации помощи. При настроенном серверном приёме заявок данные из формы могут передаваться через мессенджеры Telegram и/или MAX.</p>
           </div>
-          <div className="info-card info-card--plain">
-            <h2>Удобнее по телефону?</h2>
-            <p>Специалист примет заявку и ответит на вопросы.</p>
-            <a href={site.phoneHref} className="btn btn--ghost btn--block">{site.phone}</a>
-            <p className="muted small">{site.hours.map((h) => `${h.days} ${h.time}`).join(' · ')}</p>
-          </div>
+          {site.contactsConfirmed && (
+            <div className="info-card info-card--plain">
+              <h2>Удобнее по телефону?</h2>
+              <p>Специалист примет заявку и ответит на вопросы.</p>
+              <a href={site.phoneHref} className="btn btn--ghost btn--block">{site.phone}</a>
+              <p className="muted small">{site.hours.map((h) => `${h.days} ${h.time}`).join(' · ')}</p>
+            </div>
+          )}
         </aside>
       </div>
     </section>

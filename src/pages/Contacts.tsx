@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Phone, Mail, MapPin, Clock, Send, Loader2, PhoneCall } from 'lucide-react';
 import { Consent, Field, PageHero, SuccessCard, usePageMeta } from '../components/ui';
 import { site } from '../config/site';
-import { formatPhone, isEmailValid, isPhoneValid, submitForm } from '../lib/submit';
+import { mapVisible } from '../lib/availability';
+import { DeliveryError, makeNumber, formatPhone, isEmailValid, isPhoneValid, submitForm } from '../lib/submit';
 
 const messengerLabels: Record<string, string> = { telegram: 'Telegram', whatsapp: 'WhatsApp', max: 'MAX', vk: 'ВКонтакте' };
 
@@ -14,6 +15,8 @@ export default function Contacts() {
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<'idle' | 'sending' | 'error'>('idle');
+  const [requestNumber] = useState(() => makeNumber('feedback'));
+  const [tooLong, setTooLong] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -30,12 +33,14 @@ export default function Contacts() {
       document.querySelector<HTMLElement>('.has-error input, .has-error textarea')?.focus();
       return;
     }
+    setTooLong(false);
     setStatus('sending');
     try {
-      const r = await submitForm('feedback', { ...form, consent });
+      const r = await submitForm('feedback', { ...form, consent }, [], requestNumber);
       setResult(r.number);
       setStatus('idle');
-    } catch {
+    } catch (error) {
+      setTooLong(error instanceof DeliveryError && error.reason === 'too-long');
       setStatus('error');
     }
   };
@@ -46,33 +51,41 @@ export default function Contacts() {
 
   return (
     <>
-      <PageHero title="Контакты" lead="Позвоните, напишите или приходите — мы ответим на вопросы и поможем подобрать помощь." />
+      <PageHero title="Контакты" lead={site.contactsConfirmed ? 'Позвоните, напишите или приходите — мы ответим на вопросы и поможем подобрать помощь.' : site.formsEndpoint.trim() ? 'Задайте вопрос через форму обратной связи ниже.' : 'Контакты и приём сообщений через сайт ещё не подтверждены.'} />
       <section className="section">
         <div className="container contacts">
           <div className="contact-cards">
-            <a className="contact-card" href={site.phoneHref}>
-              <span className="icon-badge"><Phone aria-hidden="true" /></span>
-              <span><small>Телефон</small><strong>{site.phone}</strong></span>
-            </a>
-            <a className="contact-card" href={site.hotlineHref}>
-              <span className="icon-badge"><PhoneCall aria-hidden="true" /></span>
-              <span><small>Горячая линия (бесплатно)</small><strong>{site.hotline}</strong></span>
-            </a>
-            <a className="contact-card" href={`mailto:${site.email}`}>
-              <span className="icon-badge"><Mail aria-hidden="true" /></span>
-              <span><small>Электронная почта</small><strong className="break">{site.email}</strong></span>
-            </a>
-            <div className="contact-card">
-              <span className="icon-badge"><MapPin aria-hidden="true" /></span>
-              <span><small>Адрес</small><strong>{site.address}</strong></span>
-            </div>
-            <div className="contact-card contact-card--hours">
-              <span className="icon-badge"><Clock aria-hidden="true" /></span>
-              <span>
-                <small>Часы работы</small>
-                {site.hours.map((h) => <span key={h.days} className="hours-row"><b>{h.days}</b> {h.time}</span>)}
-              </span>
-            </div>
+            {site.contactsConfirmed ? (
+              <>
+                <a className="contact-card" href={site.phoneHref}>
+                  <span className="icon-badge"><Phone aria-hidden="true" /></span>
+                  <span><small>Телефон</small><strong>{site.phone}</strong></span>
+                </a>
+                <a className="contact-card" href={site.hotlineHref}>
+                  <span className="icon-badge"><PhoneCall aria-hidden="true" /></span>
+                  <span><small>Горячая линия (бесплатно)</small><strong>{site.hotline}</strong></span>
+                </a>
+                <a className="contact-card" href={`mailto:${site.email}`}>
+                  <span className="icon-badge"><Mail aria-hidden="true" /></span>
+                  <span><small>Электронная почта</small><strong className="break">{site.email}</strong></span>
+                </a>
+                <div className="contact-card">
+                  <span className="icon-badge"><MapPin aria-hidden="true" /></span>
+                  <span><small>Адрес</small><strong>{site.address}</strong></span>
+                </div>
+                <div className="contact-card contact-card--hours">
+                  <span className="icon-badge"><Clock aria-hidden="true" /></span>
+                  <span>
+                    <small>Часы работы</small>
+                    {site.hours.map((h) => <span key={h.days} className="hours-row"><b>{h.days}</b> {h.time}</span>)}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <p className="contact-card contacts__pending" role="note">
+                Контактные данные службы ещё не подтверждены, поэтому здесь они не указаны. В экстренной ситуации звоните 112.
+              </p>
+            )}
             {messengers.length > 0 && (
               <div className="messengers">
                 {messengers.map(([name, url]) => (
@@ -81,16 +94,18 @@ export default function Contacts() {
               </div>
             )}
           </div>
-          <div className="map">
-            <iframe
-              title="Карта: как нас найти"
-              src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lon}`}
-              loading="lazy"
-            />
-            <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`} target="_blank" rel="noopener noreferrer" className="map__link">
-              Открыть карту в новом окне
-            </a>
-          </div>
+          {mapVisible(site.map) && (
+            <div className="map">
+              <iframe
+                title="Карта: как нас найти"
+                src={`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lon}`}
+                loading="lazy"
+              />
+              <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`} target="_blank" rel="noopener noreferrer" className="map__link">
+                Открыть карту в новом окне
+              </a>
+            </div>
+          )}
         </div>
       </section>
 
@@ -131,7 +146,8 @@ export default function Contacts() {
                 {(id, d) => <textarea id={id} aria-describedby={d} rows={5} value={form.message} onChange={(e) => set('message', e.target.value)} />}
               </Field>
               <Consent checked={consent} onChange={setConsent} error={errors.consent} />
-              {status === 'error' && <p className="form-error" role="alert">Не удалось отправить сообщение. Попробуйте ещё раз или позвоните нам.</p>}
+              {status === 'error' && tooLong && <p className="form-error" role="alert">Текст заявки слишком длинный. Сократите текстовые поля и попробуйте снова; введённые данные сохранены.</p>}
+                {status === 'error' && !tooLong && <p className="form-error" role="alert">Сообщение: доставка не подтверждена. Введённое сохранено; повторная отправка может создать дубликат.</p>}
               <button type="submit" className="btn btn--primary btn--lg btn--block" disabled={status === 'sending'}>
                 {status === 'sending' ? <><Loader2 className="spin" aria-hidden="true" /> Отправляем…</> : <><Send aria-hidden="true" /> Отправить</>}
               </button>
